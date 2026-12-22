@@ -96,6 +96,20 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
 }
 @media(max-width:360px){#actions{gap:13px}#actions .round{--control:44px}}
 @media(prefers-reduced-motion:reduce){button,.round{transition:none}}
+
+/* Only the existing score that changed lights up. */
+#board .stat{position:relative;isolation:isolate}
+#board[data-outcome="save"] .check{--pulse:#47ffc0;--base:#075d47;animation:tally .69s ease-out}
+#board[data-outcome="goal"] .miss{--pulse:#ff8069;--base:#871d24;animation:tally .69s ease-out}
+#board[data-outcome="save"] .check:before,#board[data-outcome="goal"] .miss:before{
+ content:"";position:absolute;z-index:-1;inset:-.18em -.21em;border-radius:.6em;
+ background:var(--base);box-shadow:0 0 .48em var(--pulse),inset 0 0 0 1px var(--pulse);
+ opacity:0;animation:lit .82s ease-out
+}
+@keyframes tally{0%{transform:scale(.96)}19%{transform:scale(1.21)}39%{transform:scale(1.05)}55%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes lit{0%{opacity:.75}18%,56%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#board[data-outcome="save"] .check,#board[data-outcome="goal"] .miss{animation:none}}
+@media(max-width:380px){#board[data-digits="3"] .stat{animation-name:none!important}}
 #sharing{z-index:14}
 #sharing section{padding:48px 20px 22px;gap:20px}
 #closeShare{position:absolute;top:0;right:0;width:46px;height:46px}
@@ -235,7 +249,7 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
     <div id="shareOptions">
       <button id="copy" class="round" aria-label="复制链接" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
       <button id="systemShare" class="round" aria-label="系统分享" hidden><svg aria-hidden="true"><use href="#i-share"/></svg></button>
-      <a class="round" id="download" aria-label="保存游戏文件" download="河马守门员-回中版.html" hidden><svg aria-hidden="true"><use href="#i-download"/></svg></a>
+      <a class="round" id="download" aria-label="保存游戏文件" download="河马守门员-声效版.html" hidden><svg aria-hidden="true"><use href="#i-download"/></svg></a>
     </div>
     <span class="sr" id="shareFeedback" role="status"></span>
   </section>
@@ -437,10 +451,10 @@ function renderNet(impact=null){
    let px=(u-.5)*mix(1100,996-16*v,l),py=-gh*(1-v)+l*(gh*.112*(1-2*v)+loose*(13-10*v))
    if(impact){
     const dx=(px-impact.x*1100),dy=(py-impact.y*1100),r=Math.hypot(dx,dy)
-    const travel=r/1060,tt=impact.time-travel
+    const tt=impact.time-Math.max(0,r-20)/1630
     if(tt>0){
-     const q=Math.exp(-r/180-tt*6)*Math.sin(tt*22)*l
-     px+=q*(dx*.4-impact.x*180);py+=q*(dy*.42-25)
+     const q=pocket(tt)*Math.exp(-r*r/22400)*l
+     px+=q*(impact.dx*1100-dx*.21);py+=q*(impact.dy*1100-dy*.19)
     }
    }
    return [px,py]
@@ -650,25 +664,205 @@ function showFlight(shot,k){
  fade(c,pos.x,pos.y,pos.r*1.66,pos.r*1.66,'#ffd3449e',.4)
  paintBall(c,pos.x,pos.y,pos.r,-.135-11*k,-.16+shot.spin*k)
 }
+// The ball and the net use the same impact point and damped spring.
+function pocket(age){
+ if(age<=0)return 0
+ if(age<.11)return Math.sin(age/.11*Math.PI/2)
+ const t=age-.11
+ return Math.exp(-t*7.6)*Math.cos(t*17.5)
+}
+function netImpact(shot,time){
+ const x=shot.x*.915,y=shot.y*.83-goal.ratio*.085
+ return {x,y,dx:-x*.215,dy:(-goal.ratio*.5-y)*.44,time:time-.07}
+}
 function afterBall(shot,saved,time){
  const {x,y,w}=goal
  let px=shot.x,py=shot.y,r=shot.r
  if(saved){
    if(time>1)return
    const side=Math.sign(px)||1
-   px+=side*time*.87;py+=1.4*time*time-.84*time
+   // An angled parry kicks the ball back toward the camera, well clear of the mouth.
+   const vx=side*(shot.returning?.92:.54)
+   const vy=shot.high?-.44:-.84
+   px+=vx*time*(1+time*.8);py+=(vy+1.25*time)*time
    r*=1+time*4.4
+   const back=Math.min(time,.077)
+   const tailX=x+w*(px-vx*back*(1+1.6*time))
+   const tailY=y+w*(py-(vy+2.5*time)*back)
+   const bx=x+w*px,by=y+w*py
+   if(back>.003){
+     const trail=c.createLinearGradient(tailX,tailY,bx,by)
+     trail.addColorStop(0,'#8effd200');trail.addColorStop(1,'#eaffc8ee')
+     c.save()
+     c.lineWidth=w*r*1.54;c.lineCap='round';c.strokeStyle=trail
+     c.beginPath();c.moveTo(tailX,tailY);c.lineTo(bx,by);c.stroke();c.restore()
+   }
  }else{
-   const p=1-(1-clamp(time/.22))**2
-   px*=1-.12*p
-   const h0=py*(1-.16*p)-goal.ratio*.08*p, floor=-goal.ratio*.088-r
-   py=Math.min(floor,h0+1.24*time*time)
-   const bounce=clamp(time-Math.sqrt(Math.max(0,(floor-h0)/1.24)),0,.29)
-   py-=.98*bounce*(.29-bounce)
-   r*=1-.18*p
+   const hit=netImpact(shot,time),t=hit.time
+   const enter=clamp(time/.07),push=pocket(t)
+   const drop=Math.max(0,t-.126)
+   px=mix(px,hit.x,enter)+hit.dx*push-Math.sign(hit.x)*.048*drop
+   r*=1-.16*enter-.09*push
+   const floor=-goal.ratio*.088-r
+   const h0=mix(py,hit.y,enter)+hit.dy*push
+   const gravity=1.45
+   py=Math.min(floor,h0+gravity*drop*drop)
+   const bounce=clamp(drop-Math.sqrt(Math.max(0,(floor-hit.y)/gravity)),0,.275)
+   py-=1.16*bounce*(.275-bounce)
    fade(c,x+w*px,y-w*goal.ratio*.08,r*w*1.65,r*w*.35,'#13270077')
+   if(t>0&&t<.42){
+     const pulse=Math.sin(Math.PI*clamp(t/.42))**.7
+     fade(c,x+w*px,y+w*py,r*w*3.5,r*w*3.5,'rgba(255,67,17,'+pulse*.78+')')
+   }
  }
- paintBall(c,x+w*px,y+w*py,w*r,time*15-11.135,shot.spin-.16+time*3)
+ paintBall(c,x+w*px,y+w*py,w*r,time*(saved?15:6)-11.135,shot.spin-.16+time*3)
+}
+
+// Compact, offline Web Audio effects. One short sample per outcome, reused every kick.
+let resultClips
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function makeClip(ctx,won){
+ const rate=24000,len=Math.round(rate*.96)
+ const clip=ctx.createBuffer(1,len,rate)
+ const dst=clip.getChannelData(0)
+ let seed=won?10695:35021
+ const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1)
+ function play(at,duration,fn){
+   const offset=Math.round(rate*at)
+   for(let i=0,n=Math.min(len-offset,Math.round(rate*duration));i<n;i++)
+     dst[i+offset]+=fn(i/rate,i/n)
+ }
+ function hiss(at,duration,volume,low,high,attack){
+   let a=0,b=0
+   const s=1-Math.exp(-tau*low/rate),h=1-Math.exp(-tau*high/rate)
+   play(at,duration,(t,u)=>{
+     const r=noise();a+=(r-a)*s;b+=(r-b)*h
+     return (b-a)*volume*Math.min(t/attack,1)*(1-u)**2.2
+   })
+ }
+ if(won){
+   // Ball compressing against the keeper: short slap over a rounded low thump.
+   hiss(0,.082,.78,570,7400,.002)
+   play(0,.19,(t,u)=>{
+     const a=tau*(108*t+3.5*(1-Math.exp(-t*73)))
+     return (.94*Math.sin(a)+.32*Math.sin(2.04*a))*Math.min(1,t*660)*(1-u)**4
+   })
+   // A short, bright rising major chord with a soft crowd swell behind it.
+   for(const [at,hz,vol] of [[.061,587,.35],[.139,740,.36],[.225,880,.33],[.305,1175,.37]]){
+     play(at,.49,(t,u)=>{
+       const a=hz*tau*t
+       const chime=Math.sin(a)+.26*Math.sin(2.003*a)+.13*Math.sin(3.01*a)*Math.exp(-23*t)
+       return vol*chime*Math.min(t/.005,1)*(1-u)**3
+     })
+   }
+   hiss(.085,.86,.38,390,2350,.15)
+   for(let n=0;n<22;n++)hiss(.16+n*.028+.011*noise(),.048,.12,780,4150,.002)
+ }else{
+   // Mesh snap, then a springy, descending two-note brass sound.
+   hiss(.055,.19,.48,1200,6600,.014)
+   hiss(.083,.20,.58,250,1760,.009)
+   for(let i=0;i<5;i++)hiss(.09+i*.028,.041,.27-i*.034,1800,5400,.002)
+   play(.074,.19,(t,u)=>.34*Math.sin(tau*(163*t-285*t*t))*Math.min(1,t*220)*(1-u)**3)
+   for(const [at,note,duration,drop] of [[.105,330,.224,.19],[.339,247,.52,.41]]){
+     let phase=0
+     play(at,duration,(t,u)=>{
+       const pitch=note*(1-drop*u**1.6+.017*Math.sin(35*t)-.065*Math.exp(-t*100))
+       phase+=tau*pitch/rate
+       const horn=Math.sin(phase)+.58*Math.sin(2*phase)+.29*Math.sin(3*phase)+.12*Math.sin(4*phase)
+       return .46*horn*Math.min(1,t/.019)*Math.min(1,(1-u)*4.8)*(1-u*.41)
+     })
+   }
+ }
+ // Soft limiting keeps overlapping components below full scale.
+ for(let i=0;i<len;i++)dst[i]=.93*Math.tanh(dst[i]*1.48)
+ return clip
+}
+function playResult(won,upgraded){
+ if(muted||!audio||!master)return
+ if(!resultClips)resultClips=[makeClip(audio,false),makeClip(audio,true)]
+ const player=audio.createBufferSource()
+ player.buffer=resultClips[Number(won)]
+ player.connect(master);player.start()
+ if(upgraded){
+   sound(.48,1319,1320,.24,.20,'triangle')
+   sound(.565,1760,1761,.32,.17,'triangle')
+ }
+}
+
+// Edge lighting is tied to the outcome time. It never marks an aim point or a post.
+function stadiumLight(won,time){
+ const age=time-(won?0:.045)
+ if(age<0||age>.88)return
+ const strength=ease(age/.073)*(1-ease((age-.13)/.75))
+ const rgb=won?'12,234,146':'255,39,49'
+ const power=strength*(won?.70:.79)*(reduced.matches?.53:1)
+ c.save()
+ c.scale(W,H)
+ const glow=c.createRadialGradient(.5,.49,.29,.5,.49,.65)
+ glow.addColorStop(0,'rgba('+rgb+',0)')
+ glow.addColorStop(.39,'rgba('+rgb+','+power*.18+')')
+ glow.addColorStop(.67,'rgba('+rgb+','+power*.56+')')
+ glow.addColorStop(1,'rgba('+rgb+','+power+')')
+ c.fillStyle=glow;c.fillRect(0,0,1,1)
+ c.restore()
+}
+function star(cx,cy,r,angle){
+ c.save();c.translate(cx,cy);c.rotate(angle)
+ c.shadowColor='#ff9e0f';c.shadowBlur=r*.52
+ fill(c,[[0,-r],[.26*r,-.25*r],[.8*r,0],[.22*r,.22*r],[0,r],[-.22*r,.22*r],[-.8*r,0],[-.26*r,-.25*r]],'#fff69b')
+ c.restore()
+}
+function saveSplash(time){
+ if(time>.66)return
+ const {w,x,y}=goal,px=x+shot.x*w,py=y+shot.y*w
+ c.save()
+ const p=clamp(time/.30)
+ const scale=clamp(w,430,1000)
+ const span=(.027+.082*(1-(1-p)**3))*scale
+ if(p<1){
+   fade(c,px,py,span*1.34,span*1.34,'rgba(255,204,40,'+.66*(1-p)+')')
+   if(!reduced.matches){
+     c.translate(px,py)
+     c.globalAlpha=1-p*p
+     for(let i=0;i<13;i++){
+       const q=span*(.85+.23*Math.sin(i*4.6)),r=q*(.14+.75*p)
+       const thick=(.035+.041*(1-p))*span
+       c.rotate(tau/13)
+       fill(c,[[r,-thick*.24],[r*.72+q*.28,-thick],[q,0],[r*.72+q*.28,thick],[r,thick*.24]],i%2?'#fffde6':'#ffc323')
+     }
+   }
+ }
+ c.restore()
+ if(reduced.matches)return
+ for(let i=0;i<9;i++){
+   const a=1.38+i*2.4,q=clamp((time-.012*(i%4))/.58)
+   const dist=scale*(.042+.13*q*(1.08+.32*Math.cos(7*i)))
+   const size=scale*(.008+.013*(i%3===0))*Math.sin(q*Math.PI)
+   if(size>.1)star(px+dist*Math.cos(a),py+dist*Math.sin(a)-scale*.041*Math.sin(q*Math.PI),size,.28*q+i)
+ }
+}
+// Cartoon sweat beads spring off the brow once the missed dive has settled.
+function sweat(a,time){
+ if(reduced.matches||a.key!=='sad')return
+ const age=time-(dive?.50:.15)
+ if(age<0||age>.54)return
+ const size=goal.w
+ const px=goal.x+(a.x-.136)*size,py=goal.y+(a.y-.041)*size
+ for(let i=0;i<3;i++){
+   const u=clamp((age-i*.035)/.39)
+   if(u===0||u===1)continue
+   const dx=(-.064+i*.032)*u,dy=(-.13-i*.014)*u+.071*u*u
+   const r=clamp(size*.011,4.5,10)*Math.sin(Math.PI*u)**.55
+   c.save()
+   c.translate(px+size*dx,py+size*dy);c.rotate(-.88+i*.41)
+   c.lineWidth=Math.max(1,r*.2);c.strokeStyle='#103c70';c.fillStyle='#53dfff'
+   c.beginPath();c.moveTo(0,1.38*r)
+   c.bezierCurveTo(-r,.08*r,-.78*r,-1.31*r,0,-1.31*r)
+   c.bezierCurveTo(.78*r,-1.31*r,r,.08*r,0,1.38*r)
+   c.fill();c.stroke()
+   c.fillStyle='white';c.beginPath();c.arc(-r*.16,-r*.77,r*.22,0,tau);c.fill()
+   c.restore()
+ }
 }
 
 const emptyStats=()=>({saves:0,misses:0,streak:0,best:0})
@@ -741,6 +935,7 @@ function board(){
  stat('misses',misses,'失球')
  stat('streak',streak,'连扑')
  stat('gear',tier()+1,'球速档位')
+ $('board').dataset.outcome=mode==='rebound'?(saved?'save':'goal'):''
  $('board').dataset.digits=Math.min(6,String(Math.max(saves,misses)).length)
 }
 function menu(open){
@@ -901,18 +1096,22 @@ function actor(){
  const extra=result?elapsed:0
  if(result){
    if(!dive){
-     if(!saved)return extra<.09?stance():pose('sad',0,.013)
+     if(!saved)return extra<.09?stance():pose('sad',0,.013,-.052*Math.sin(Math.PI*clamp((extra-.09)/.38)))
      // Let the ball hit the standing body, then absorb the impact and straighten up.
      if(extra<.13)return pose('crouch',0,.013,shot.side*.028*Math.sin(Math.PI*extra/.13))
      const bounce=clamp((extra-.13)/.39)
      return pose('happy',0,.013-.025*Math.sin(bounce*Math.PI))
    }
    const side=dive.offset*1.03
-   const pushOff=saved?.35:.45
+   const pushOff=saved?.32:.41
    if(extra>pushOff||mode==='end'){
-     const p=ease((extra-pushOff)/.365)
-     const height=.013-.044*Math.sin(p*Math.PI)
-     return pose(saved?'happy':'sad',side*(1-p),height,Math.sin(p*tau)*.055)
+     const p=ease((extra-pushOff)/(saved?.36:.44))
+     if(!saved){
+       // An unsuccessful keeper drags his feet back, head down.
+       const slump=Math.sin(p*Math.PI)
+       return pose('sad',side*(1-p),.013-.005*Math.abs(Math.sin(p*tau)),slump*(-.045+.022*Math.sin(2*p*tau)))
+     }
+     return pose('happy',side*(1-p),.013-.051*Math.sin(p*Math.PI),Math.sin(p*tau)*.055)
    }
    if(extra>pushOff-.094)return pose('crouch',side,.013)
  }
@@ -984,18 +1183,8 @@ function resolve(){
  elapsed=shot.duration;saved=touches(actor(),shot)
  const before=tier()
  mode='rebound';elapsed=0;clearInput(true);recordShot(saved);screen();slow=saved?.055:0
- if(saved){
-   if(tier()>before){
-     sound(.26,784,988,.17,.14,'triangle')
-     sound(.37,1175,1568,.34,.15,'triangle')
-   }
-   burst(shot.x,shot.y,'star',36)
-   sound(0,279,68,.26,.63);sound(0,1078,210,.21,.34,'noise')
-   ;[530,660,793,1057].forEach((v,i)=>sound(.07+i*.068,v,v*1.006,.35,.19,'triangle'))
-   sound(.08,550,1020,1.6,.18,'noise')
- }else{
-   sound(.11,3550,490,.39,.18,'noise');sound(.18,230,135,.52,.20,'triangle')
- }
+ if(saved)burst(shot.x,shot.y,'star',26)
+ playResult(saved,tier()>before)
 }
 function endMatch(){
  // Only an explicit finish from the pause sheet ends play.
@@ -1077,7 +1266,7 @@ function tick(dt){
  else if(mode==='flight'&&elapsed>=shot.duration)resolve()
 
  else if(mode==='rebound'){
-   if(!saved&&elapsed>.07&&elapsed<1.1)renderNet({x:shot.x*.88,y:shot.y*.85,time:elapsed-.07})
+   if(!saved&&elapsed>.07&&elapsed<1.05)renderNet(netImpact(shot,elapsed))
    if(elapsed>=1.025)nextKick()
  }
  if(mode==='flight'||mode==='rebound')impactDust()
@@ -1085,22 +1274,26 @@ function tick(dt){
 function render(dt){
  const result=mode==='rebound'
  c.save()
- if(flashTimer>0){
+ if(flashTimer>0&&!reduced.matches){
    const shake=Math.sin(flashTimer*89)*flashTimer*goal.w*.028
    c.translate(-.0065*W,shake-.0065*H);c.scale(1.013,1.013)
  }
  c.drawImage(world,0,0,W,H);crowd(clock)
  c.drawImage(net,0,0,W,H);drawPosts(c)
  if(result&&!saved)afterBall(shot,false,elapsed)
- particles(dt,false);drawActor(actor())
+ particles(dt,false)
+ const keeper=actor()
+ drawActor(keeper)
+ if(result&&!saved)sweat(keeper,elapsed)
  if(mode==='title'||mode==='ready')restingBall()
  if(mode==='flight'){
    const k=elapsed/shot.duration;showFlight(shot,k)
  }
- if(result&&saved)afterBall(shot,true,elapsed)
+ if(result&&saved){saveSplash(elapsed);afterBall(shot,true,elapsed)}
  particles(dt,true)
- if(mode==='title'||(saved&&result))paper(clock,mode==='title'?40:65)
+ if(mode==='title')paper(clock,40)
  c.restore()
+ if(result)stadiumLight(saved,elapsed)
  drawSwipe(performance.now())
 }
 function loop(now){
