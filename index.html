@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<meta name="description" content="每扑出 3 球提速一档，最高 6 档。直线球与弧线球交替，斜滑松手，守住球门四角。">
+<meta name="description" content="每扑出 3 球提速一档，最高 6 档。斜滑松手扑向四角，第 2 档开始小心拐回中路的射门。">
 <meta property="og:title" content="河马守门员">
 <meta property="og:description" content="球越踢越快，你的河马能撑到第几档？">
 <meta name="theme-color" content="#113769">
@@ -160,7 +160,7 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
       <noscript>请用浏览器打开游戏链接</noscript>
     </div>
   </div>
-  <canvas id="pitch" aria-label="足球场，向左上、右上、左下或右下斜滑，松手扑救"></canvas>
+  <canvas id="pitch" aria-label="足球场，斜滑松手扑救，回中球留在中路"></canvas>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="speaker" viewBox="0 0 40 40"><path d="M6 15h6L21 7v26l-9-8H6Z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M26 14q6 6 0 12M31 9q10 11 0 22" class="line"/></symbol>
@@ -173,7 +173,7 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
       <symbol id="i-check" viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5"/></symbol>
       <symbol id="i-miss" viewBox="0 0 32 32"><path d="M7 7l18 18M7 25 25 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5"/></symbol>
       <symbol id="i-flame" viewBox="0 0 32 32"><path fill="#ff7c19" stroke="#ffbc2b" stroke-width="1.5" d="M16 30C6 30 1 20 8 12c0 3 2 4 4 4C9 8 18 7 14 1c10 4 10 12 10 14l3-4C32 23 26 30 16 30Z"/><path fill="#fff58b" d="M17 29c-6 0-8-6-5-10l2 2c0-3 4-4 3-9 7 7 6 15 0 17Z"/></symbol>
-      <symbol id="i-speed" viewBox="0 0 32 32"><path d="M1 5h8l8 11-8 11H1l8-11Zm13 0h8l8 11-8 11h-8l8-11Z"/></symbol>
+      <symbol id="i-speed" viewBox="0 0 32 32"><path d="M4 25a14 14 0 1 1 24 0" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="m14 17 11-7-6 11z"/><circle cx="16" cy="19" r="3.6"/></symbol>
       <symbol id="i-cup" viewBox="0 0 32 32"><path d="M8 2h16v3h7v4q0 9-10 10-1 2-3 2v4h5l2 5H7l2-5h5v-4q-2 0-3-2Q1 18 1 9V5h7zm0 6H4q0 7 5 7L8 8zm16 0-1 7q5 0 5-7z"/></symbol>
       <symbol id="i-more" viewBox="0 0 32 32"><circle cx="6" cy="16" r="3"/><circle cx="16" cy="16" r="3"/><circle cx="26" cy="16" r="3"/></symbol>
       <symbol id="i-flag" viewBox="0 0 32 32"><path d="M5 29V4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2"/><path d="M5 5C15-3 20 12 29 4v14c-9 8-14-7-24 1Z"/></symbol>
@@ -206,7 +206,7 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
     </nav>
   </header>
   <div id="intro" hidden>
-    <button id="start" class="gold" aria-label="开始守门，向球门四角斜滑，松手扑救"><svg aria-hidden="true"><use href="#play"/></svg></button>
+    <button id="start" class="gold" aria-label="开始守门，斜滑松手扑救，回中球留在中路"><svg aria-hidden="true"><use href="#play"/></svg></button>
   </div>
   <div id="cover" hidden>
     <section role="dialog" aria-modal="true" aria-label="比赛暂停">
@@ -235,7 +235,7 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
     <div id="shareOptions">
       <button id="copy" class="round" aria-label="复制链接" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
       <button id="systemShare" class="round" aria-label="系统分享" hidden><svg aria-hidden="true"><use href="#i-share"/></svg></button>
-      <a class="round" id="download" aria-label="保存游戏文件" download="河马守门员-极简版.html" hidden><svg aria-hidden="true"><use href="#i-download"/></svg></a>
+      <a class="round" id="download" aria-label="保存游戏文件" download="河马守门员-回中版.html" hidden><svg aria-hidden="true"><use href="#i-download"/></svg></a>
     </div>
     <span class="sr" id="shareFeedback" role="status"></span>
   </section>
@@ -602,10 +602,23 @@ function separation(t,k0){
  // ball doesn't conceal the difference until the last moments on phones.
  return s+.46*s*(1-s)
 }
+// Match a straight corner kick for the opening quarter. Join that tangent to
+// the outermost point, then curl across the keeper with no sudden velocity change.
+function returnLateral(shot,k){
+ const lead=.25
+ if(k<=lead)return shot.heading*depth(k)
+ if(k<shot.turn){
+   const span=shot.turn-lead,u=(k-lead)/span
+   const tangent=span*shot.heading*(1.38-.76*lead)
+   return mix(shot.heading*depth(lead),shot.peak,u*u*(3-2*u))+tangent*u*(1-u)*(1-u)
+ }
+ const v=(k-shot.turn)/(1-shot.turn)
+ return mix(shot.peak,shot.x,v*v*(1.66-.66*v))
+}
 function kickPoint(shot,k){
  const {x,y,w,h,ballY,ballR}=goal
  const t=depth(k),s=4*t*(1-t)
- const lateral=t*shot.x+shot.bend*s
+ const lateral=shot.returning?returnLateral(shot,k):t*shot.x+shot.bend*s
  const midY=y-h*shot.mid,endY=y+shot.y*w
  const py=shot.curved?mix(ballY,midY,t)+(endY-midY)*separation(t,shot.reveal):mix(ballY,endY,t)
  return {x:x+w*lateral,y:py,r:mix(ballR,w*shot.r,t),ground:mix(ballY+ballR,y,t)}
@@ -657,9 +670,6 @@ function afterBall(shot,saved,time){
  }
  paintBall(c,x+w*px,y+w*py,w*r,time*15-11.135,shot.spin-.16+time*3)
 }
-
-
-
 
 const emptyStats=()=>({saves:0,misses:0,streak:0,best:0})
 const recordKey='hippo.levels.bestStreak.v1'
@@ -795,8 +805,28 @@ const tempos=[
 function tier(saves=stats.saves){
  return Math.min(tempos.length-1,Math.floor(saves/savesPerStage))
 }
+// Count eligible kicks, not saves. Stagger the first swerve, then leave 3–5 normal shots.
+let cornersBeforeReturn=0
+function planReturn(){
+ const side=Math.random()<.5?-1:1
+ const duration=tempos[tier()].flight
+ // The apparent corner, bend and true target are all fixed before launch.
+ return {returning:true,side,high:false,curved:true,duration,r:.024,
+   heading:side*(.392+Math.random()*.039),
+   turn:.54+Math.random()*.05,peak:side*(.232+Math.random()*.022),
+   x:-side*(.015+Math.random()*.022),level:.43+Math.random()*.076,
+   bend:0,reveal:Math.min(.30,(.177+Math.random()*.037)/duration),
+   mid:.48+Math.random()*.044,spin:side*4.1}
+}
 // Store only four previous corners regardless of the length of the session.
 function planShot(){
+ if(tier()>=1){
+   if(cornersBeforeReturn===0){
+     cornersBeforeReturn=3+Math.floor(Math.random()*3)
+     return planReturn()
+   }
+   cornersBeforeReturn--
+ }
  const options=corners.filter(c=>{
    const n=recent.length
    if(n>1&&recent[n-1]===c&&recent[n-2]===c)return false
@@ -815,14 +845,17 @@ function planShot(){
  // Keep the late high/low split readable even at the fastest pace.
  const reveal=curved?Math.min(.30,(.177+Math.random()*.037)/duration):0
  const mid=.48+Math.random()*.044
- return {side,high,x,level,curved,duration,bend,mid,reveal,r:.024,spin:-bend*156}
+ return {returning:false,side,high,x,level,curved,duration,bend,mid,reveal,r:.024,spin:-bend*156}
 }
-let finger=null,trail=null,slow=0,held=new Set()
-function clearInput(){
- finger=null;trail=null;held.clear()
+let finger=null,slow=0,held=new Set()
+const swipePoints=[]
+function clearInput(keepInk=false){
+ finger=null;held.clear()
+ if(keepInk!==true)swipePoints.length=0
 }
 function startGame(){
  audioStart();stats=emptyStats();paused=false
+ cornersBeforeReturn=Math.floor(Math.random()*3)
  previousBest=record;recent=[];nextCurved=Math.random()<.5;flashTimer=0
  nextKick()
 }
@@ -867,7 +900,13 @@ function actor(){
  const result=mode==='rebound'||mode==='end'
  const extra=result?elapsed:0
  if(result){
-   if(!dive)return extra<.09?stance():pose('sad',0,.013)
+   if(!dive){
+     if(!saved)return extra<.09?stance():pose('sad',0,.013)
+     // Let the ball hit the standing body, then absorb the impact and straighten up.
+     if(extra<.13)return pose('crouch',0,.013,shot.side*.028*Math.sin(Math.PI*extra/.13))
+     const bounce=clamp((extra-.13)/.39)
+     return pose('happy',0,.013-.025*Math.sin(bounce*Math.PI))
+   }
    const side=dive.offset*1.03
    const pushOff=saved?.35:.45
    if(extra>pushOff||mode==='end'){
@@ -944,7 +983,7 @@ function touches(a,shot){
 function resolve(){
  elapsed=shot.duration;saved=touches(actor(),shot)
  const before=tier()
- mode='rebound';elapsed=0;clearInput();recordShot(saved);screen();slow=saved?.055:0
+ mode='rebound';elapsed=0;clearInput(true);recordShot(saved);screen();slow=saved?.055:0
  if(saved){
    if(tier()>before){
      sound(.26,784,988,.17,.14,'triangle')
@@ -975,49 +1014,61 @@ function pauseGame(on){
  }else{previous=performance.now();audioStart()}
  screen()
 }
-// Small corner brackets show the four destinations. Only the player's current aim lights up.
-function drawCorners(){
- const {x,y,w,h}=goal,aim=readAim()||dive
- if(mode==='rebound'||mode==='end')return
- const size=w*.053,bold=Math.max(2,w*.005)
- c.save();c.lineJoin='round';c.lineCap='round'
- for(const {side,high} of corners){
-   const active=aim&&aim.dir===side&&aim.high===high
-   const inset=w*(active?.022:.017)
-   const xx=x+side*(w*.5-inset),yy=high?y-h+inset:y-inset
-   const pts=[[xx-side*size,yy],[xx,yy],[xx,yy+(high?size:-size)]]
-   c.globalAlpha=active?1:mode==='title'?.68:.82
-   c.shadowBlur=active?bold*3:0;c.shadowColor='#ffd428'
-   line(c,pts,'#061e45b0',bold*1.72)
-   line(c,pts,active?'#ffeb43':'#ffffff',bold)
-   if(active){
-     const r=size*.31
-     c.beginPath();c.arc(xx-side*size*.82,yy+(high?1:-1)*size*.82,r,0,tau)
-     c.lineWidth=bold*.57;c.strokeStyle='#ffe954';c.stroke()
+// Keep a short history of screen coordinates. Feedback follows the finger, not the shot.
+const inkLife=230
+function tracePoint(x,y,now){
+ const prev=swipePoints[swipePoints.length-1]
+ if(prev&&Math.hypot(x-prev.x,y-prev.y)<1.2)return
+ if(prev&&now-prev.at>inkLife){
+   swipePoints.length=0
+   swipePoints.push({x:prev.x,y:prev.y,at:now-16})
+ }
+ swipePoints.push({x,y,at:now})
+ if(swipePoints.length>64)swipePoints.shift()
+}
+function drawSwipe(now){
+ const pts=swipePoints
+ if(!pts.length)return
+ const age=now-pts[pts.length-1].at
+ if(age>=inkLife){if(!finger)pts.length=0;else if(pts.length>1)pts.splice(0,pts.length-1);return}
+ while(pts.length>2&&now-pts[1].at>=inkLife)pts.shift()
+ if(pts.length<2)return
+ const unit=clamp(Math.min(W,H)*.016,5,10)
+ const segments=[]
+ let prev=pts[0],length=0
+ // Smooth real samples with quadratic arcs. Subdivide sparse mouse or touch events too.
+ for(let i=1;i<pts.length;i++){
+   const p=pts[i],next=pts[i+1]
+   const end=next?{x:(p.x+next.x)/2,y:(p.y+next.y)/2,at:(p.at+next.at)/2}:p
+   const start=prev,count=Math.min(48,Math.max(1,Math.ceil(Math.hypot(end.x-start.x,end.y-start.y)/(unit*.75))))
+   for(let n=1;n<=count;n++){
+     const t=n/count,u=1-t
+     const x=u*u*start.x+2*u*t*p.x+t*t*end.x
+     const y=u*u*start.y+2*u*t*p.y+t*t*end.y
+     length+=Math.hypot(x-prev.x,y-prev.y)
+     const at=mix(start.at,end.at,t)
+     segments.push({x,y,at,length})
+     prev={x,y,at}
+   }
+ }
+ if(length<3)return
+ const span=Math.min(length,unit*28)
+ c.save();c.lineCap='round'
+ for(const [scale,tint,opacity] of [[2.2,'#1066cc',.26],[1.35,'#57e5ff',.72],[.68,'#ffffff',.97]]){
+   c.beginPath();prev=pts[0]
+   for(const point of segments){
+     const part=clamp(1-(length-point.length)/span)
+     const life=clamp(1-(now-point.at)/inkLife)
+     const weight=Math.sqrt(part)*life
+     if(weight>.045){
+       c.beginPath();c.moveTo(prev.x,prev.y);c.lineTo(point.x,point.y)
+       c.lineWidth=unit*scale*weight;c.globalAlpha=opacity*weight
+       c.strokeStyle=tint;c.stroke()
+     }
+     prev=point
    }
  }
  c.restore()
-}
-function drawAim(){
- let start=finger,a=readAim(),alpha=1
- if(!a&&trail&&clock-trail.when<.132){
-   alpha=1-(clock-trail.when)/.132;start=trail;a=trail.aim
- }
- if(!a||!start)return
- const s=clamp(Math.min(W,H)*.025,9,21),r=Math.min(a.len,Math.min(W,H)*.275)
- c.save();c.globalAlpha=alpha
- c.translate(start.x,start.y);c.rotate(Math.atan2(a.dy,a.dx))
- c.lineWidth=s*.25;c.strokeStyle='white';c.lineCap='round'
- c.shadowColor='#0c244a';c.shadowBlur=s*.58
- c.beginPath();c.arc(0,0,s*.75,0,tau);c.stroke()
- const color=a.strength>=.65?'#ffe644':'#fff'
- const scale=Math.min(r/(s*2.65),1)
- c.scale(scale,scale)
- const end=r/scale
- const pts=[[0,0],[end-1.12*s,0]]
- line(c,pts,'#082144ae',s*.76);line(c,pts,color,s*.4)
- const point=[[end-1.8*s,-s],[end,0],[end-1.8*s,s],[end-1.4*s,0]]
- fill(c,point,color);c.restore()
 }
 function tick(dt){
  if(slow>0){slow-=dt;dt*=.18}
@@ -1039,7 +1090,7 @@ function render(dt){
    c.translate(-.0065*W,shake-.0065*H);c.scale(1.013,1.013)
  }
  c.drawImage(world,0,0,W,H);crowd(clock)
- c.drawImage(net,0,0,W,H);drawPosts(c);drawCorners()
+ c.drawImage(net,0,0,W,H);drawPosts(c)
  if(result&&!saved)afterBall(shot,false,elapsed)
  particles(dt,false);drawActor(actor())
  if(mode==='title'||mode==='ready')restingBall()
@@ -1047,9 +1098,10 @@ function render(dt){
    const k=elapsed/shot.duration;showFlight(shot,k)
  }
  if(result&&saved)afterBall(shot,true,elapsed)
- particles(dt,true);drawAim()
+ particles(dt,true)
  if(mode==='title'||(saved&&result))paper(clock,mode==='title'?40:65)
  c.restore()
+ drawSwipe(performance.now())
 }
 function loop(now){
  const dt=clamp((now-previous)*.001,0,.075)
@@ -1103,23 +1155,33 @@ function readAim(){
 pitch.addEventListener('pointerdown',e=>{
  if(paused||dive||!e.isPrimary||e.button!==0||!['ready','flight'].includes(mode))return
  finger={x:e.clientX,y:e.clientY,tx:e.clientX,ty:e.clientY,id:e.pointerId}
+ swipePoints.length=0
+ tracePoint(e.clientX,e.clientY,performance.now())
  if(e.isTrusted)pitch.setPointerCapture(e.pointerId)
  e.preventDefault()
 })
 function moveAim(e,release){
  if(!finger||finger.id!==e.pointerId)return
+ const now=performance.now()
+ if(!release&&e.getCoalescedEvents){
+   for(const sample of e.getCoalescedEvents()){
+     tracePoint(sample.clientX,sample.clientY,now-clamp(e.timeStamp-sample.timeStamp,0,32))
+   }
+ }
+ tracePoint(e.clientX,e.clientY,now)
  finger.tx=e.clientX;finger.ty=e.clientY
  if(!release)return
  const aim=readAim()
  if(aim&&mode==='flight'&&!paused){
-   trail={...finger,aim,when:clock}
    choose(aim.dir,aim.high,aim.strength)
  }
  finger=null
 }
 pitch.onpointermove=e=>moveAim(e,false)
 pitch.onpointerup=e=>moveAim(e,true)
-pitch.onlostpointercapture=pitch.onpointercancel=e=>{if(finger?.id===e.pointerId)finger=null}
+pitch.onlostpointercapture=pitch.onpointercancel=e=>{
+ if(finger?.id===e.pointerId){finger=null;swipePoints.length=0}
+}
 window.addEventListener('keyup',e=>held.delete(e.code))
 window.addEventListener('blur',clearInput)
 window.addEventListener('keydown',e=>{
