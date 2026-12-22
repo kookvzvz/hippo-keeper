@@ -97,19 +97,11 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
 @media(max-width:360px){#actions{gap:13px}#actions .round{--control:44px}}
 @media(prefers-reduced-motion:reduce){button,.round{transition:none}}
 
-/* Only the existing score that changed lights up. */
-#board .stat{position:relative;isolation:isolate}
-#board[data-outcome="save"] .check{--pulse:#47ffc0;--base:#075d47;animation:tally .69s ease-out}
-#board[data-outcome="goal"] .miss{--pulse:#ff8069;--base:#871d24;animation:tally .69s ease-out}
-#board[data-outcome="save"] .check:before,#board[data-outcome="goal"] .miss:before{
- content:"";position:absolute;z-index:-1;inset:-.18em -.21em;border-radius:.6em;
- background:var(--base);box-shadow:0 0 .48em var(--pulse),inset 0 0 0 1px var(--pulse);
- opacity:0;animation:lit .82s ease-out
+/* The number moves slightly, while the icons and field keep their normal colors. */
+@media(prefers-reduced-motion:no-preference){
+ #board[data-outcome="save"] #saves,#board[data-outcome="goal"] #misses{animation:tally .32s ease-out}
+ @keyframes tally{0%,100%{transform:scale(1)}36%{transform:scale(1.12)}}
 }
-@keyframes tally{0%{transform:scale(.96)}19%{transform:scale(1.21)}39%{transform:scale(1.05)}55%{transform:scale(1.1)}100%{transform:scale(1)}}
-@keyframes lit{0%{opacity:.75}18%,56%{opacity:1}100%{opacity:0}}
-@media(prefers-reduced-motion:reduce){#board[data-outcome="save"] .check,#board[data-outcome="goal"] .miss{animation:none}}
-@media(max-width:380px){#board[data-digits="3"] .stat{animation-name:none!important}}
 #sharing{z-index:14}
 #sharing section{padding:48px 20px 22px;gap:20px}
 #closeShare{position:absolute;top:0;right:0;width:46px;height:46px}
@@ -249,7 +241,7 @@ section{display:flex;flex-direction:column;align-items:center;justify-content:ce
     <div id="shareOptions">
       <button id="copy" class="round" aria-label="复制链接" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
       <button id="systemShare" class="round" aria-label="系统分享" hidden><svg aria-hidden="true"><use href="#i-share"/></svg></button>
-      <a class="round" id="download" aria-label="保存游戏文件" download="河马守门员-声效版.html" hidden><svg aria-hidden="true"><use href="#i-download"/></svg></a>
+      <a class="round" id="download" aria-label="保存游戏文件" download="河马守门员-无闪光版.html" hidden><svg aria-hidden="true"><use href="#i-download"/></svg></a>
     </div>
     <span class="sr" id="shareFeedback" role="status"></span>
   </section>
@@ -692,9 +684,9 @@ function afterBall(shot,saved,time){
    const bx=x+w*px,by=y+w*py
    if(back>.003){
      const trail=c.createLinearGradient(tailX,tailY,bx,by)
-     trail.addColorStop(0,'#8effd200');trail.addColorStop(1,'#eaffc8ee')
+     trail.addColorStop(0,'#ffffff00');trail.addColorStop(1,'#ffffff99')
      c.save()
-     c.lineWidth=w*r*1.54;c.lineCap='round';c.strokeStyle=trail
+     c.lineWidth=w*r*1.05;c.lineCap='round';c.strokeStyle=trail
      c.beginPath();c.moveTo(tailX,tailY);c.lineTo(bx,by);c.stroke();c.restore()
    }
  }else{
@@ -710,10 +702,6 @@ function afterBall(shot,saved,time){
    const bounce=clamp(drop-Math.sqrt(Math.max(0,(floor-hit.y)/gravity)),0,.275)
    py-=1.16*bounce*(.275-bounce)
    fade(c,x+w*px,y-w*goal.ratio*.08,r*w*1.65,r*w*.35,'#13270077')
-   if(t>0&&t<.42){
-     const pulse=Math.sin(Math.PI*clamp(t/.42))**.7
-     fade(c,x+w*px,y+w*py,r*w*3.5,r*w*3.5,'rgba(255,67,17,'+pulse*.78+')')
-   }
  }
  paintBall(c,x+w*px,y+w*py,w*r,time*(saved?15:6)-11.135,shot.spin-.16+time*3)
 }
@@ -789,23 +777,6 @@ function playResult(won,upgraded){
  }
 }
 
-// Edge lighting is tied to the outcome time. It never marks an aim point or a post.
-function stadiumLight(won,time){
- const age=time-(won?0:.045)
- if(age<0||age>.88)return
- const strength=ease(age/.073)*(1-ease((age-.13)/.75))
- const rgb=won?'12,234,146':'255,39,49'
- const power=strength*(won?.70:.79)*(reduced.matches?.53:1)
- c.save()
- c.scale(W,H)
- const glow=c.createRadialGradient(.5,.49,.29,.5,.49,.65)
- glow.addColorStop(0,'rgba('+rgb+',0)')
- glow.addColorStop(.39,'rgba('+rgb+','+power*.18+')')
- glow.addColorStop(.67,'rgba('+rgb+','+power*.56+')')
- glow.addColorStop(1,'rgba('+rgb+','+power+')')
- c.fillStyle=glow;c.fillRect(0,0,1,1)
- c.restore()
-}
 function star(cx,cy,r,angle){
  c.save();c.translate(cx,cy);c.rotate(angle)
  c.shadowColor='#ff9e0f';c.shadowBlur=r*.52
@@ -1293,7 +1264,6 @@ function render(dt){
  particles(dt,true)
  if(mode==='title')paper(clock,40)
  c.restore()
- if(result)stadiumLight(saved,elapsed)
  drawSwipe(performance.now())
 }
 function loop(now){
